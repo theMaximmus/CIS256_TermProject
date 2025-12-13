@@ -1,85 +1,137 @@
-/* Kruskal.java */
-
 /**
  * The Kruskal class contains the method minSpanTree(), which implements
  * Kruskal's algorithm for computing a minimum spanning tree of a graph.
  */
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.List;
+import dict.*;
+import list.*;
 
 public class Kruskal {
 
-    // Disjoint Set (Union-Find)
-    private static class DSU {
-        private int[] parent;
-        private int[] rank;
+    /**
+     * minSpanTree() returns a WUGraph that represents the minimum spanning tree
+     * of the WUGraph g. The original WUGraph g is NOT changed.
+     *
+     * @param g The weighted undirected graph for which to find the MST.
+     * @return A new WUGraph containing the MST.
+     */
+    public static WUGraph minSpanTree(WUGraph g) {
+        WUGraph t = new WUGraph();
+        Object[] vertices = g.getVertices();
 
-        public DSU(int n) {
-            parent = new int[n];
-            rank = new int[n];
-            for (int i = 0; i < n; i++) {
-                parent[i] = i;
-                rank[i] = 0;
-            }
+        // Create a new graph T with the same vertices
+        // Map vertices to integer IDs (0 to V-1) for DisjointSets
+        HashTable vertexToID = new HashTable();
+        for (int i = 0; i < vertices.length; i++) {
+            t.addVertex(vertices[i]);
+            vertexToID.insert(vertices[i], i);
         }
 
-        public int find(int x) {
-            if (parent[x] != x) {
-                parent[x] = find(parent[x]); // path compression
-            }
-            return parent[x];
-        }
+        // Collect all edges from G
+        int E = g.edgeCount();
+        KruskalEdge[] allEdges = new KruskalEdge[E];
+        int edgeIndex = 0;
 
-        public boolean union(int a, int b) {
-            int ra = find(a);
-            int rb = find(b);
+        for (Object v : vertices) {
+            Neighbors neighbors = g.getNeighbors(v);
+            // Handle isolated vertices (null neighbors)
+            if (neighbors != null) {
+                for (int i = 0; i < neighbors.neighborList.length; i++) {
+                    Object u = v;
+                    Object w = neighbors.neighborList[i];
+                    int weight = neighbors.weightList[i];
 
-            if (ra == rb) return false;
+                    // Find integer IDs to enforce unique edge collection
+                    Object uIdObj = vertexToID.find(u);
+                    Object wIdObj = vertexToID.find(w);
 
-            if (rank[ra] < rank[rb]) {
-                parent[ra] = rb;
-            } else if (rank[ra] > rank[rb]) {
-                parent[rb] = ra;
-            } else {
-                parent[rb] = ra;
-                rank[ra]++;
-            }
-            return true;
-        }
-    }
+                    if (uIdObj != null && wIdObj != null) {
+                        int uID = (Integer) uIdObj;
+                        int wID = (Integer) wIdObj;
 
-    public static List<WUGraph.Edge> mst(WUGraph graph) {
-        List<WUGraph.Edge> edges = new ArrayList<>(graph.getEdges());
-
-        Collections.sort(edges, new Comparator<WUGraph.Edge>() {
-            @Override
-            public int compare(WUGraph.Edge e1, WUGraph.Edge e2) {
-                return e1.weight - e2.weight;
-            }
-        });
-
-        DSU dsu = new DSU(graph.getNumVertices());
-        List<WUGraph.Edge> mst = new ArrayList<>();
-
-        for (WUGraph.Edge e : edges) {
-            if (dsu.union(e.u, e.v)) {
-                mst.add(e);
-                if (mst.size() == graph.getNumVertices() - 1) {
-                    break;
+                        // Add edge only if u < w to avoid duplicates (u,v) vs (v,u)
+                        // and to skip self-loops (u == w) which are not needed for MST
+                        if (uID < wID) {
+                            if (edgeIndex < E) {
+                                allEdges[edgeIndex] = new KruskalEdge(u, w, weight);
+                                edgeIndex++;
+                            }
+                        }
+                    }
                 }
             }
         }
-        return mst;
+
+        // Sort the collected edges by weight
+        mergeSort(allEdges, 0, edgeIndex - 1);
+
+        // Kruskal's Algorithm: Add edges if they connect different components
+        DisjointSets ds = new DisjointSets(vertices.length);
+
+        for (int i = 0; i < edgeIndex; i++) {
+            KruskalEdge e = allEdges[i];
+            int uID = (Integer) vertexToID.find(e.u);
+            int vID = (Integer) vertexToID.find(e.v);
+
+            int rootU = ds.find(uID);
+            int rootV = ds.find(vID);
+
+            if (rootU != rootV) {
+                ds.union(rootU, rootV);
+                t.addEdge(e.u, e.v, e.weight);
+            }
+        }
+
+        return t;
     }
 
-    public static int totalWeight(List<WUGraph.Edge> mst) {
-        int sum = 0;
-        for (WUGraph.Edge e : mst) {
-            sum += e.weight;
+    // Internal helper class for edges
+    private static class KruskalEdge {
+        Object u;
+        Object v;
+        int weight;
+
+        KruskalEdge(Object u, Object v, int weight) {
+            this.u = u;
+            this.v = v;
+            this.weight = weight;
         }
-        return sum;
+    }
+
+    // Standard MergeSort implementation
+    private static void mergeSort(KruskalEdge[] edges, int low, int high) {
+        if (low < high) {
+            int mid = (low + high) / 2;
+            mergeSort(edges, low, mid);
+            mergeSort(edges, mid + 1, high);
+            merge(edges, low, mid, high);
+        }
+    }
+
+    private static void merge(KruskalEdge[] edges, int low, int mid, int high) {
+        // Create temp array
+        KruskalEdge[] temp = new KruskalEdge[high - low + 1];
+        int i = low;
+        int j = mid + 1;
+        int k = 0;
+
+        // Merge two sorted halves
+        while (i <= mid && j <= high) {
+            // <= ensures stability and correct ascending order
+            if (edges[i].weight <= edges[j].weight) {
+                temp[k++] = edges[i++];
+            } else {
+                temp[k++] = edges[j++];
+            }
+        }
+
+        // Copy remaining elements
+        while (i <= mid) temp[k++] = edges[i++];
+        while (j <= high) temp[k++] = edges[j++];
+
+        // Copy back to original array
+        for (i = 0; i < temp.length; i++) {
+            edges[low + i] = temp[i];
+        }
     }
 }

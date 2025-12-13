@@ -1,11 +1,6 @@
-/* KruskalTest.java */
-
 /**
  * The KruskalTest class tests the Kruskal class.
  */
-
-import graph.*;
-import graphalg.*;
 import java.util.*;
 
 public class KruskalTest {
